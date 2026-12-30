@@ -40,8 +40,7 @@ const STRATEGIES = {
     }
   },
   // Xây hỗn hợp rồi nâng cấp: lối chơi "hợp lý" của người mới.
-  mixed(game) {
-    const plan = ['lantern', 'lantern', 'drum', 'bell', 'lantern', 'bow', 'drum', 'bow', 'bell', 'bow'];
+  mixed(game, plan = ['lantern', 'lantern', 'drum', 'bell', 'lantern', 'bow', 'drum', 'bow', 'bell', 'bow']) {
     for (;;) {
       if (game.towers.length < plan.length) {
         const type = plan[game.towers.length];
@@ -57,6 +56,12 @@ const STRATEGIES = {
       const type = game.towers.length % 2 ? 'bow' : 'drum';
       if (!placeTower(game, type, ...bestCell(game, type))) break;
     }
+  },
+  // Kết hợp mười tháp mới với Chuông làm chậm cả vùng.
+  newTowers(game) {
+    STRATEGIES.mixed(game, [
+      'storm', 'crossbow', 'lotus', 'fox', 'dragon', 'fan', 'cannon', 'ice', 'fire', 'tiger', 'bell',
+    ]);
   },
   // Không làm gì: mốc thấp nhất.
   idle() {},

@@ -1,5 +1,9 @@
 import Phaser from 'phaser';
+import { drawShot, drawStatus } from './combatEffects.js';
 import Hud from '../Hud.js';
+import { towerFrame } from '../towerArt.js';
+import { animateIsland } from './island.js';
+import { WIDTH, HEIGHT, project, pickCell, cellOutline, rangeOutline } from './projection.js';
 import {
   createGame,
   step,
@@ -12,17 +16,15 @@ import {
   towerStats,
   PATH_CELLS,
 } from '../rules/sim.js';
-import { TILE, COLS, ROWS, TOWERS, TOWER_ORDER } from '../rules/data.js';
+import { TILE, COLS, ROWS, TOWERS, TOWER_GROUPS } from '../rules/data.js';
 
-const WIDTH = COLS * TILE;
-const HEIGHT = ROWS * TILE;
-const ENEMY_SIZE = { wisp: 41, runner: 35, swarm: 33, armored: 48, boss: 70 };
+const EFFECT_DEPTH = HEIGHT + 10;
+const ENEMY_SIZE = { wisp: 37, runner: 38, swarm: 33, armored: 47, boss: 67 };
 // Hai đầu đường nằm trong cổng và cửa đền trên tranh nền.
 // Chỉ giới hạn vị trí vẽ, giữ nguyên tọa độ chiến đấu trên toàn đường đi.
-const PORTAL_X = 50;
-const DOOR_X = 888;
+const PORTAL_X = 30;
+const DOOR_X = 882;
 const drawX = (x) => Phaser.Math.Clamp(x, PORTAL_X, DOOR_X);
-const SHOT_COLORS = { lantern: 0xffd56a, drum: 0xffa24a, bow: 0x7ff0e0 };
 const DIE_COLORS = { wisp: 0xbfeaf5, runner: 0xd9f06a, swarm: 0xc79bff, armored: 0xaab6cc, boss: 0xff5a6e };
 
 export default class PlayScene extends Phaser.Scene {
@@ -50,66 +52,26 @@ export default class PlayScene extends Phaser.Scene {
     this.tweens.resumeAll();
     // Giữ tọa độ mô phỏng theo ô, dùng khung vẽ độ phân giải gấp đôi.
     this.cameras.main.setZoom(2).centerOn(WIDTH / 2, HEIGHT / 2);
-    this.add.image(0, 0, 'garden').setOrigin(0).setDisplaySize(WIDTH, HEIGHT);
+    this.add.image(0, 0, 'island').setOrigin(0).setDisplaySize(WIDTH, HEIGHT);
+    if (!this.reducedMotion) animateIsland(this);
     this.shadows = this.add.graphics().setDepth(3);
-    if (!this.reducedMotion) {
-      const rnd = new Phaser.Math.RandomDataGenerator(['forest']);
-      // Ánh sáng ở cổng, cửa đền và các đèn đá.
-      const lights = [
-        [51, 73, 0x9944ff, 85],
-        [888, 350, 0xff9a26, 80],
-        ...[
-          [164, 114],
-          [267, 251],
-          [410, 347],
-          [507, 69],
-          [647, 161],
-          [748, 302],
-          [46, 358],
-        ].map(([x, y]) => [x, y, 0xffac35, 57]),
-      ];
-      for (const [x, y, color, size] of lights) {
-        const glow = this.light(x, y, size, color).setAlpha(0.22);
-        this.tweens.add({
-          targets: glow,
-          alpha: 0.58,
-          duration: rnd.between(950, 2200),
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.InOut',
-        });
-      }
-      for (let i = 0; i < 38; i++) {
-        const x = rnd.between(5, COLS * TILE - 5),
-          y = rnd.between(18, ROWS * TILE);
-        const spark = this.light(x, y, rnd.between(6, 15), 0xffec69).setAlpha(0);
-        this.tweens.add({
-          targets: spark,
-          x: x + rnd.between(-10, 10),
-          y: y - 14,
-          alpha: 1,
-          ease: 'Sine.InOut',
-          duration: rnd.between(1200, 3000),
-          delay: rnd.between(0, 1800),
-          yoyo: true,
-          repeat: -1,
-        });
-      }
-    }
-
     this.grid = this.add.graphics().setDepth(2).setVisible(false);
     for (let c = 0; c < COLS; c++) {
       for (let r = 0; r < ROWS; r++) {
         if (PATH_CELLS.has(`${c},${r}`)) continue;
-        const x = c * TILE + 2,
-          y = r * TILE + 2;
-        this.grid.fillStyle(0x43c289, 0.065).fillRoundedRect(x, y, TILE - 4, TILE - 4, 5);
-        this.grid.lineStyle(0.9, 0xb6ffe1, 0.33).strokeRoundedRect(x, y, TILE - 4, TILE - 4, 5);
+        const points = cellOutline(c, r);
+        this.grid.fillStyle(0x0c483f, 0.14).fillPoints(points, true);
+        this.grid.lineStyle(1, 0xdbffe9, 0.5).strokePoints(points, true);
       }
     }
     this.rangeGfx = this.add.graphics().setDepth(4);
-    this.hpGfx = this.add.graphics().setDepth(7);
-    this.ghost = this.add.image(0, 0, 'pieces', 'lantern').setDepth(8).setAlpha(0.8).setVisible(false);
+    this.hpGfx = this.add.graphics().setDepth(EFFECT_DEPTH);
+    this.ghost = this.add
+      .image(0, 0, 'pieces', 'lantern')
+      .setOrigin(0.5, 0.84)
+      .setDepth(EFFECT_DEPTH + 1)
+      .setAlpha(0.8)
+      .setVisible(false);
     this.hud = new Hud(this);
     this.bindInput();
     this.ready = true;
@@ -120,9 +82,20 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   cellAt(pointer) {
-    const c = Math.floor(pointer.worldX / TILE);
-    const r = Math.floor(pointer.worldY / TILE);
-    return c >= 0 && c < COLS && r >= 0 && r < ROWS ? { c, r } : null;
+    return pickCell(pointer.worldX, pointer.worldY);
+  }
+
+  // Khi không xây, người chơi có thể bấm cả thân tháp nhô lên hàng sau.
+  towerAt(pointer, cell) {
+    const towers = this.state.towers;
+    const base = towers.find((t) => t.c === cell?.c && t.r === cell?.r);
+    if (base || this.buildType) return base;
+    let front;
+    for (const t of towers) {
+      const sprite = this.towerSprites.get(t.id);
+      if (sprite?.getBounds().contains(pointer.worldX, pointer.worldY) && (!front || t.y > front.y)) front = t;
+    }
+    return front;
   }
 
   selectedTower() {
@@ -143,7 +116,7 @@ export default class PlayScene extends Phaser.Scene {
         if (e.code === 'KeyP' || (this.ended && e.code === 'Space')) this.hud.resume();
         return;
       }
-      const type = TOWER_ORDER[Number(e.key) - 1];
+      const type = TOWER_GROUPS[this.hud.group].types[Number(e.key) - 1];
       if (type) this.toggleBuild(type);
       switch (e.code) {
         case 'Escape':
@@ -183,9 +156,9 @@ export default class PlayScene extends Phaser.Scene {
       if (this.paused) return;
       const cell = this.cellAt(pointer);
       this.hover = cell;
-      if (!cell) return;
       if (pointer.rightButtonDown()) return this.cancel();
-      const existing = this.state.towers.find((t) => t.c === cell.c && t.r === cell.r);
+      const existing = this.towerAt(pointer, cell);
+      if (!cell && !existing) return;
       if (existing) {
         this.cancel();
         this.selectedId = existing.id;
@@ -241,161 +214,184 @@ export default class PlayScene extends Phaser.Scene {
 
   pop(x, y, tint, scale) {
     if (this.reducedMotion) return;
-    const puff = this.light(x, y, scale * 22, tint).setDepth(9);
+    const p = project(x, y, 18);
+    const puff = this.light(p.x, p.y, scale * 22 * p.scale, tint).setDepth(EFFECT_DEPTH + 2);
     this.tweens.add({
       targets: puff,
-      scale: scale * 1.5,
+      scale: scale * p.scale * 1.35,
       alpha: 0,
       duration: 260,
       onComplete: () => puff.destroy(),
     });
   }
 
+  ripple(x, y, radius, color) {
+    const ring = this.add.graphics().setDepth(5);
+    this.tweens.addCounter({
+      from: 0.12,
+      to: 1,
+      duration: 320,
+      ease: 'Quad.Out',
+      onUpdate: (tween) => {
+        const t = tween.getValue();
+        const points = rangeOutline(x, y, radius * t);
+        ring
+          .clear()
+          .fillStyle(color, 0.25 * (1 - t))
+          .fillPoints(points, true);
+        ring.lineStyle(2, color, 1 - t).strokePoints(points, true);
+      },
+      onComplete: () => ring.destroy(),
+    });
+  }
+
   playEvents() {
     const events = this.state.events;
-    // Khi tua nhanh có thể dồn nhiều sự kiện: chỉ vẽ một phần để không ngợp.
-    const stride = events.length > 40 ? Math.ceil(events.length / 40) : 1;
+    const stride = Math.max(1, Math.ceil(events.length / 40));
     for (let i = 0; i < events.length; i++) {
       const e = events[i];
-      if (e.type === 'leak') {
-        this.pop(drawX(e.x), e.y, 0xff4052, 2);
-        continue;
-      }
+      if (e.type === 'leak') this.pop(DOOR_X, e.y, 0xff4052, 2);
       if (i % stride) continue;
-      if (e.type === 'shot') {
-        const color = SHOT_COLORS[e.kind];
-        const x = drawX(e.x2);
-        const shot = this.add.graphics().setDepth(8);
-        shot.lineStyle(5, color, 0.32).lineBetween(e.x1, e.y1 - 5, x, e.y2);
-        shot.lineStyle(1.6, color).lineBetween(e.x1, e.y1 - 5, x, e.y2);
-        const hit = this.light(x, e.y2, 36, color).setDepth(9);
-        this.tweens.add({
-          targets: [shot, hit],
-          alpha: 0,
-          duration: e.kind === 'bow' ? 220 : 155,
-          onComplete: () => {
-            shot.destroy();
-            hit.destroy();
-          },
-        });
-      } else if (e.type === 'splash') {
-        const ring = this.add.circle(drawX(e.x), e.y, e.radius, 0xffa24a, 0.35).setDepth(9).setScale(0.3);
-        this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 240, onComplete: () => ring.destroy() });
-      } else if (e.type === 'pulse') {
-        const ring = this.add
-          .circle(e.x, e.y, e.range, 0xffe9a0, 0.1)
-          .setStrokeStyle(2, 0xffe9a0, 0.8)
-          .setDepth(4)
-          .setScale(0.2);
-        this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 380, onComplete: () => ring.destroy() });
-      } else if (e.type === 'die') {
-        this.pop(drawX(e.x), e.y, DIE_COLORS[e.enemy] ?? 0xffffff, e.enemy === 'boss' ? 2 : 0.8);
+      switch (e.type) {
+        case 'shot':
+          drawShot(this, e, drawX);
+          break;
+        case 'splash':
+          this.ripple(drawX(e.x), e.y, e.radius, e.kind === 'fire' ? 0xff521b : 0xffa24a);
+          break;
+        case 'pulse':
+          this.ripple(e.x, e.y, e.range, 0xffe9a0);
+          if (e.level > 1 && !this.reducedMotion) this.ripple(e.x, e.y, e.range * 0.65, 0x86efff);
+          break;
+        case 'die':
+          this.pop(drawX(e.x), e.y, DIE_COLORS[e.enemy], e.enemy === 'boss' ? 2 : 0.8);
+          break;
       }
     }
     events.length = 0;
   }
 
+  shadow(p, width, height) {
+    const size = width * p.scale;
+    // Mặt trời ở phía trên bên phải. Bóng xiên về phía trước trái và đậm ở chân.
+    const offset = height * p.scale;
+    for (let i = 4; i > 0; i--) {
+      this.shadows
+        .fillStyle(0x102331, 0.06)
+        .fillEllipse(p.x - i * offset * 0.13, p.y + i * offset * 0.085, size * (1 + i * 0.025), size * 0.43);
+    }
+    this.shadows.fillStyle(0x0b1627, 0.36).fillEllipse(p.x, p.y + 1, size, size * 0.4);
+  }
+
+  syncTower(tower) {
+    const p = project(tower.x, tower.y);
+    this.shadow(p, 40 + (tower.level - 1) * 2, 47 + (tower.level - 1) * 3);
+    let icon = this.towerSprites.get(tower.id);
+    if (!icon) {
+      icon = this.add.image(p.x, p.y, 'pieces', tower.type).setOrigin(0.5, 0.84).setDepth(p.y);
+      this.towerSprites.set(tower.id, icon);
+    }
+    if (icon.level !== tower.level) {
+      icon.level = tower.level;
+      icon.setFrame(towerFrame(tower.type, tower.level));
+      const height = 51 + 3 * (tower.level - 1);
+      const size = Math.min(height / icon.height, 51 / icon.width) * p.scale;
+      this.tweens.killTweensOf(icon);
+      icon.setScale(size);
+      if (!this.reducedMotion) {
+        icon.setScale(size * 0.7);
+        this.tweens.add({ targets: icon, scale: size, ease: 'Back.Out', duration: 210 });
+      }
+    }
+    for (let i = 1; i < tower.level; i++) {
+      const dx = (i - tower.level / 2) * 8;
+      this.hpGfx.fillStyle(0x482500).fillCircle(p.x + dx, p.y + 5, 3.5);
+      this.hpGfx.fillStyle(0xffe47a).fillCircle(p.x + dx, p.y + 5, 2.5);
+    }
+  }
+
+  syncEnemy(enemy) {
+    let sprite = this.enemySprites.get(enemy.id);
+    if (!sprite) {
+      sprite = this.add.image(0, 0, 'pieces', enemy.type).setOrigin(0.5, 0.88);
+      this.enemySprites.set(enemy.id, sprite);
+    }
+    const x = drawX(enemy.x);
+    const visible = Phaser.Math.Clamp(1 - Math.abs(enemy.x - x) / TILE, 0, 1);
+    sprite.setVisible(visible > 0);
+    if (!visible) return;
+    const p = project(x, enemy.y);
+    const flying = enemy.type === 'wisp' || enemy.type === 'swarm';
+    const phase = flying ? this.state.time * 4 + enemy.id : enemy.progress / 6;
+    const bob = this.reducedMotion ? 0 : flying ? 3 * Math.sin(phase) : Math.abs(Math.sin(phase)) * 3;
+    const z = (flying ? 8 : 0) + bob;
+    const size = ENEMY_SIZE[enemy.type] * (0.55 + 0.45 * visible);
+    this.shadow(p, size * (flying ? 0.58 : 0.78), size * 0.64 + z);
+    sprite
+      .setPosition(p.x, p.y - z * p.scale)
+      .setDepth(p.y + 0.01)
+      .setAlpha(visible)
+      .setScale((size * p.scale) / Math.max(sprite.width, sprite.height));
+    drawStatus(this.hpGfx, enemy, p, this.state.time, this.reducedMotion);
+    if (this.state.time < enemy.freezeUntil) sprite.setTint(0x6ceaff);
+    else if (this.state.time < enemy.slowUntil) sprite.setTint(0x91caff);
+    else sprite.clearTint();
+    if (enemy.hp < enemy.maxHp) {
+      const w = (enemy.radius * 2 + 5) * p.scale;
+      const left = p.x - w / 2;
+      const y = sprite.y - sprite.displayHeight * sprite.originY - 5;
+      this.hpGfx.fillStyle(0x000000, 0.72).fillRoundedRect(left - 1, y - 1, w + 2, 5, 2);
+      this.hpGfx
+        .fillStyle(enemy.type === 'boss' ? 0xff5a6e : 0x7be07b)
+        .fillRect(left, y, (w * enemy.hp) / enemy.maxHp, 3);
+    }
+  }
+
   syncSprites() {
-    const s = this.state;
-
-    this.shadows.clear().fillStyle(0x06111e, 0.38);
-    const towerIds = new Set();
-    for (const tower of s.towers) {
-      towerIds.add(tower.id);
-      this.shadows.fillEllipse(tower.x, tower.y + 14, 47, 17);
-      if (!this.towerSprites.has(tower.id)) {
-        const icon = this.add.image(tower.x, Math.max(24, tower.y - 3), 'pieces', tower.type).setDepth(5);
-        const scale = 48 / icon.height;
-        icon.setScale(scale);
-        if (!this.reducedMotion) {
-          icon.setScale(scale * 0.65);
-          this.tweens.add({ targets: icon, scale, ease: 'Back.Out', duration: 200 });
-        }
-        this.towerSprites.set(tower.id, icon);
-      }
-    }
-    for (const [id, sprite] of this.towerSprites) {
-      if (!towerIds.has(id)) {
-        sprite.destroy();
-        this.towerSprites.delete(id);
-      }
-    }
-
-    const enemyIds = new Set();
+    this.shadows.clear();
     this.hpGfx.clear();
-    for (const enemy of s.enemies) {
-      enemyIds.add(enemy.id);
-      let sprite = this.enemySprites.get(enemy.id);
-      if (!sprite) {
-        sprite = this.add.image(0, 0, 'pieces', enemy.type).setDepth(6);
-        this.enemySprites.set(enemy.id, sprite);
-      }
-      const x = drawX(enemy.x);
-      const visible = Phaser.Math.Clamp(1 - Math.abs(enemy.x - x) / TILE, 0, 1);
-      sprite.setVisible(visible > 0);
-      if (!visible) continue;
-      sprite
-        .setAlpha(visible)
-        .setScale(((0.45 + visible * 0.55) * ENEMY_SIZE[enemy.type]) / Math.max(sprite.width, sprite.height));
-      const float = this.reducedMotion ? 0 : Math.sin(s.time * 5 + enemy.id * 2) * 2;
-      this.shadows.fillEllipse(x, enemy.y + enemy.radius, sprite.displayWidth * 0.8, enemy.radius * 0.8);
-      sprite.setPosition(x, enemy.y - 4 + float);
-      if (s.time < enemy.slowUntil) sprite.setTint(0x7aa8ff);
-      else sprite.clearTint();
-      if (enemy.hp < enemy.maxHp) {
-        const w = enemy.radius * 2 + 4;
-        const left = sprite.x - w / 2;
-        const y = enemy.y - sprite.displayHeight / 2 - 11 + float;
-        this.hpGfx.fillStyle(0x000000, 0.7).fillRect(left - 1, y - 1, w + 2, 5);
-        this.hpGfx
-          .fillStyle(enemy.type === 'boss' ? 0xff5a6e : 0x7be07b, 1)
-          .fillRect(left, y, w * Math.max(0, enemy.hp / enemy.maxHp), 3);
-      }
+    const active = new Set();
+    for (const tower of this.state.towers) {
+      active.add(tower.id);
+      this.syncTower(tower);
     }
-    for (const [id, sprite] of this.enemySprites) {
-      if (!enemyIds.has(id)) {
+    for (const enemy of this.state.enemies) {
+      active.add(enemy.id);
+      this.syncEnemy(enemy);
+    }
+    for (const sprites of [this.towerSprites, this.enemySprites]) {
+      for (const [id, sprite] of sprites) {
+        if (active.has(id)) continue;
+        this.tweens.killTweensOf(sprite);
         sprite.destroy();
-        this.enemySprites.delete(id);
-      }
-    }
-
-    // Chấm cấp độ dưới chân tháp.
-    for (const tower of s.towers) {
-      for (let i = 0; i < tower.level - 1; i++) {
-        this.hpGfx.fillStyle(0xffd56a, 1).fillCircle(tower.x - 5 + i * 10, tower.y + 21, 3);
+        sprites.delete(id);
       }
     }
   }
 
   drawOverlay() {
-    const g = this.rangeGfx;
-    g.clear();
+    const g = this.rangeGfx.clear();
     this.grid.setVisible(!!this.buildType);
     this.ghost.setVisible(false);
-
-    const selected = this.selectedTower();
-    if (selected) {
-      g.lineStyle(2, 0xffdb76, 0.95).strokeRect(selected.c * TILE + 1, selected.r * TILE + 1, TILE - 2, TILE - 2);
-      g.fillStyle(0xffffff, 0.08).fillCircle(selected.x, selected.y, towerStats(selected).range);
-      g.lineStyle(1.5, 0xffffff, 0.5).strokeCircle(selected.x, selected.y, towerStats(selected).range);
-    }
-
-    if (this.buildType && this.hover) {
-      const { c, r } = this.hover;
-      if (this.state.towers.some((t) => t.c === c && t.r === r)) return;
-      const ok = canPlace(this.state, c, r);
-      const color = ok ? 0x8affcd : 0xff5a6e;
-      const x = (c + 0.5) * TILE;
-      const y = (r + 0.5) * TILE;
-      g.fillStyle(color, 0.26).fillRoundedRect(c * TILE + 1, r * TILE + 1, TILE - 2, TILE - 2, 5);
-      g.lineStyle(2, color, 0.95).strokeRoundedRect(c * TILE + 1, r * TILE + 1, TILE - 2, TILE - 2, 5);
-      g.fillStyle(color, 0.08).fillCircle(x, y, TOWERS[this.buildType].range);
-      g.lineStyle(1.5, color, 0.6).strokeCircle(x, y, TOWERS[this.buildType].range);
-      this.ghost
-        .setFrame(this.buildType)
-        .setPosition(x, Math.max(24, y - 3))
-        .setVisible(true);
-      this.ghost.setScale(48 / this.ghost.height);
+    const tower = this.selectedTower();
+    const cell = tower || (this.buildType && this.hover);
+    if (!cell) return;
+    const { c, r } = cell;
+    if (!tower && this.state.towers.some((t) => t.c === c && t.r === r)) return;
+    const color = tower ? 0xffdf81 : canPlace(this.state, c, r) ? 0x9affce : 0xff5a6e;
+    const outline = cellOutline(c, r, 1);
+    g.fillStyle(color, 0.26).fillPoints(outline, true);
+    g.lineStyle(2, color, 0.98).strokePoints(outline, true);
+    const x = (c + 0.5) * TILE,
+      y = (r + 0.5) * TILE;
+    const range = tower ? towerStats(tower).range : TOWERS[this.buildType].range;
+    const points = rangeOutline(x, y, range);
+    g.fillStyle(color, 0.14).fillPoints(points, true);
+    g.lineStyle(1.5, color, 0.85).strokePoints(points, true);
+    if (!tower) {
+      const p = project(x, y);
+      this.ghost.setFrame(this.buildType).setPosition(p.x, p.y).setVisible(true);
+      this.ghost.setScale((51 * p.scale) / this.ghost.height);
     }
   }
 

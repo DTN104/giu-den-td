@@ -1,9 +1,8 @@
-import { TOWERS, TOWER_ORDER, TARGET_LABELS, WAVES } from './rules/data.js';
+import { TOWERS, TOWER_GROUPS, skillText, TARGET_LABELS, WAVES } from './rules/data.js';
 import { waveSummary, earlyBonus, upgradeCost, sellValue, towerStats } from './rules/sim.js';
+import { towerFrame } from './towerArt.js';
 
 const $ = (selector) => document.querySelector(selector);
-const roles = { lantern: 'Bắn nhanh', drum: 'Sát thương lan', bell: 'Làm chậm', bow: 'Xuyên giáp' };
-const tints = ['#d644265c', '#f678274d', '#ffc22740', '#22dac448'];
 const set = (selector, text) => {
   const el = $(selector);
   if (el.textContent !== String(text)) el.textContent = text;
@@ -25,22 +24,45 @@ export default class Hud {
     set('#total', '/ ' + WAVES.length);
     set('#waves', WAVES.length);
     $('#segments').innerHTML = '<i></i>'.repeat(WAVES.length);
-    $('#shop').innerHTML = TOWER_ORDER.map((type, i) => {
-      const { name, cost, role } = TOWERS[type];
-      return `<button class="tower" style="--tint:${tints[i]}" aria-label="${name}, ${cost} vàng, ${role}">
+    this.group = 0;
+    $('#groups').innerHTML = TOWER_GROUPS.map(
+      ({ name, types }) => `<button>${name}<small>${types.length}</small></button>`,
+    ).join('');
+    this.groups = [...document.querySelectorAll('#groups button')];
+    this.groups.forEach((button, index) => {
+      listen(button, 'click', () => {
+        this.group = index;
+        this.hover = null;
+        play.cancel();
+      });
+    });
+    $('#shop').innerHTML = TOWER_GROUPS.map(({ types }, group) =>
+      types
+        .map((type, i) => {
+          const { name, cost, role, color } = TOWERS[type];
+          return `<button class="tower${types.length % 2 && i === types.length - 1 ? ' wide' : ''}" data-type="${type}" data-group="${group}" style="--tint:${color}50" aria-label="${name}, ${cost} vàng, ${role}">
         <img src="${this.icons[type]}" alt="">
-        <span><strong>${name}</strong><small>${roles[type]}</small><span class="price"><img src="${this.icons.coin}" alt="Vàng">${cost}</span></span>
+        <span><strong>${name}</strong><small>${role}</small><span class="price"><img src="${this.icons.coin}" alt="Vàng">${cost}</span></span>
         <kbd>${i + 1}</kbd></button>`;
-    }).join('');
+        })
+        .join(''),
+    ).join('');
     this.cards = [...document.querySelectorAll('.tower')];
-    this.cards.forEach((card, i) => {
-      listen(card, 'click', () => play.toggleBuild(TOWER_ORDER[i]));
+    this.cards.forEach((card) => {
+      const type = card.dataset.type;
+      listen(card, 'click', () => play.toggleBuild(type));
       listen(card, 'pointerenter', (e) => {
-        if (e.pointerType === 'mouse') this.hover = TOWER_ORDER[i];
+        if (e.pointerType === 'mouse') this.hover = type;
       });
       listen(card, 'pointerleave', () => {
         this.hover = null;
       });
+    });
+    listen($('#upgrade'), 'pointerenter', (e) => {
+      if (e.pointerType === 'mouse') this.previewUpgrade = true;
+    });
+    listen($('#upgrade'), 'pointerleave', () => {
+      this.previewUpgrade = false;
     });
 
     click('#speed', () => play.cycleSpeed());
@@ -106,6 +128,7 @@ export default class Hud {
     const p = this.play,
       s = p.state;
     const selected = p.selectedTower();
+    if (!selected) this.previewUpgrade = false;
     const remaining = s.spawnQueue.length + s.enemies.length;
     const bonus = earlyBonus(s);
     const signature = [
@@ -117,6 +140,8 @@ export default class Hud {
       remaining,
       p.speed,
       p.buildType,
+      this.group,
+      this.previewUpgrade,
       selected?.id,
       selected?.level,
       selected?.mode,
@@ -146,21 +171,29 @@ export default class Hud {
     $('#shop').hidden = !!selected;
     $('#inspect').hidden = !selected;
     $('#cancel').hidden = !p.buildType;
+    this.groups.forEach((button, i) => {
+      button.setAttribute('aria-pressed', String(i === this.group));
+    });
     if (selected) this.inspect(selected);
-    else
-      this.cards.forEach((card, i) => {
-        const type = TOWER_ORDER[i];
+    else {
+      $('#shop').style.setProperty('--count', TOWER_GROUPS[this.group].types.length);
+      this.cards.forEach((card) => {
+        const type = card.dataset.type;
+        card.hidden = Number(card.dataset.group) !== this.group;
         card.disabled = s.gold < TOWERS[type].cost;
         card.setAttribute('aria-pressed', String(p.buildType === type));
       });
+    }
 
-    let hint = 'Đặt tháp cạnh đường để chặn ma vào đền.';
-    if (selected) hint = TOWERS[selected.type].role;
-    else if (this.hover && !p.buildType) {
-      const def = TOWERS[this.hover];
-      hint = def.role + ' · Sát thương ' + def.damage + ' · Tầm ' + def.range;
-    } else if (p.buildType) hint = TOWERS[p.buildType].name + ' · Chọn ô sáng để xây.';
-    else if (s.towers.length) hint = 'Chọn tháp đã xây để nâng cấp hoặc bán.';
+    let hint = s.towers.length
+      ? 'Chọn tháp đã xây để nâng cấp hoặc bán.'
+      : 'Đặt tháp cạnh đường để chặn ma vào đền.';
+    if (selected) {
+      const preview = this.previewUpgrade && upgradeCost(selected) !== null;
+      const level = selected.level + Number(preview);
+      hint = (preview ? 'Cấp ' + level + ' · ' : '') + skillText(selected.type, level);
+    } else if (p.buildType) hint = skillText(p.buildType);
+    else if (this.hover) hint = skillText(this.hover);
     set('#hint', this.message || hint);
     $('#start').disabled = active;
     $('#start svg').toggleAttribute('hidden', active);
@@ -176,13 +209,23 @@ export default class Hud {
     const def = TOWERS[tower.type],
       stats = towerStats(tower);
     const cost = upgradeCost(tower);
-    if ($('#portrait').src !== this.icons[tower.type]) $('#portrait').src = this.icons[tower.type];
+    const portrait = this.icons[towerFrame(tower.type, tower.level)];
+    if ($('#portrait').src !== portrait) $('#portrait').src = portrait;
     set('#name', def.name + ' · Cấp ' + tower.level);
     set(
       '#details',
       `Sát thương ${+stats.damage.toFixed(1)} · ${stats.rate}/giây\nTầm bắn ${Math.round(stats.range)}`,
     );
-    set('#upgrade strong', cost === null ? 'Tối đa' : cost + ' vàng');
+    const maxed = cost === null;
+    const next = $('#next-portrait');
+    next.hidden = maxed;
+    $('#upgrade kbd').hidden = maxed;
+    if (!maxed) {
+      const preview = this.icons[towerFrame(tower.type, tower.level + 1)];
+      if (next.src !== preview) next.src = preview;
+    }
+    set('#upgrade-label', maxed ? 'Đã đạt' : 'Lên cấp ' + (tower.level + 1));
+    set('#upgrade strong', maxed ? 'Cấp tối đa' : cost + ' vàng');
     $('#upgrade').disabled = cost === null || this.play.state.gold < cost;
     set('#sell strong', '+' + sellValue(tower) + ' vàng');
     set('#mode strong', def.pulse ? 'Cả vùng' : TARGET_LABELS[tower.mode]);

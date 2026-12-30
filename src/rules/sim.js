@@ -152,6 +152,7 @@ export function spawnEnemy(game, type) {
     hp, maxHp: hp, speed: def.speed, armor: def.armor, radius: def.radius, leak: def.leak,
     bounty: Math.round(def.bounty * BOUNTY_GROWTH ** game.waveIndex),
     slowUntil: 0, slowFactor: 1, dead: false,
+    freezeUntil: 0, thawUntil: 0, markUntil: 0, shredUntil: 0, dots: new Map(),
   };
   game.enemies.push(enemy);
   return enemy;
@@ -160,6 +161,7 @@ export function spawnEnemy(game, type) {
 // Đi hết quãng đường của bước này, mang phần dư qua góc cua:
 // ma nhanh không mất thời gian ở góc và không vọt quá đà.
 export function advanceEnemy(game, enemy, dt) {
+  if (game.time < enemy.freezeUntil) return;
   const slowed = game.time < enemy.slowUntil;
   let remaining = enemy.speed * (slowed ? enemy.slowFactor : 1) * dt;
   while (remaining > 0) {
@@ -205,9 +207,11 @@ export function acquireTarget(tower, enemies, mode = tower.mode, range = towerSt
   return best;
 }
 
-function hit(game, enemy, amount, pierce) {
+function hit(game, enemy, amount, pierce = false) {
   if (enemy.dead) return;
-  enemy.hp -= pierce ? amount : Math.max(1, amount - enemy.armor);
+  const armor = Math.max(0, enemy.armor - (enemy.shredUntil > game.time ? enemy.shred : 0));
+  const damage = pierce ? amount : Math.max(1, amount - armor);
+  enemy.hp -= damage * (enemy.markUntil > game.time ? 1 + enemy.mark / 100 : 1);
   if (enemy.hp <= 0) {
     enemy.dead = true;
     game.gold += enemy.bounty;
@@ -216,37 +220,139 @@ function hit(game, enemy, amount, pierce) {
   }
 }
 
+// Mỗi tháp duy trì một hiệu ứng trên mỗi ma. Bắn lại chỉ làm mới thời hạn.
+function applyDot(enemy, tower, dps, duration) {
+  enemy.dots.set(tower.id, { type: tower.type, dps, remaining: duration });
+}
+
+function tickDots(game, enemy, dt) {
+  for (const [id, dot] of enemy.dots) {
+    hit(game, enemy, dot.dps * Math.min(dt, dot.remaining), true);
+    dot.remaining -= dt;
+    if (dot.remaining <= 0) enemy.dots.delete(id);
+    if (enemy.dead) return;
+  }
+}
+
+function shot(game, tower, from, target, empowered = false) {
+  game.events.push({
+    type: 'shot',
+    kind: tower.type,
+    level: tower.level,
+    empowered,
+    chain: from !== tower,
+    x1: from.x,
+    y1: from.y,
+    x2: target.x,
+    y2: target.y,
+  });
+}
+
+function attackGroup(game, tower, first, stats, count) {
+  const chain = tower.type === 'storm';
+  const struck = new Set();
+  let target = first;
+  let from = tower;
+  while (target) {
+    struck.add(target);
+    shot(game, tower, from, target);
+    hit(game, target, stats.damage * (chain ? 0.8 ** (struck.size - 1) : 1));
+    if (struck.size === count) break;
+    if (chain) from = target;
+    const candidates = game.enemies.filter((e) => !struck.has(e));
+    target = chain
+      ? acquireTarget(from, candidates, 'closest', TOWERS.storm.jump)
+      : acquireTarget(tower, candidates, tower.mode, stats.range);
+  }
+}
+
+function attack(game, tower, target, stats) {
+  const def = TOWERS[tower.type];
+  const skill = def.skill[tower.level - 1];
+  let damage = stats.damage;
+  switch (tower.type) {
+    case 'bell':
+      for (const e of game.enemies) {
+        if (e.dead || Math.hypot(e.x - tower.x, e.y - tower.y) > stats.range) continue;
+        const factor = 1 - skill / 100;
+        if (e.slowUntil <= game.time || e.slowFactor >= factor) {
+          e.slowUntil = game.time + def.slowFor;
+          e.slowFactor = factor;
+        }
+        hit(game, e, damage);
+      }
+      game.events.push({ type: 'pulse', x: tower.x, y: tower.y, range: stats.range, level: tower.level });
+      return;
+    case 'storm':
+    case 'fan':
+      return attackGroup(game, tower, target, stats, skill);
+    case 'drum':
+    case 'fire': {
+      const radius = def.splash ?? skill;
+      shot(game, tower, tower, target);
+      for (const e of game.enemies) {
+        if (e.dead || Math.hypot(e.x - target.x, e.y - target.y) > radius) continue;
+        hit(game, e, damage);
+        if (tower.type === 'fire') applyDot(e, tower, skill, def.duration);
+      }
+      game.events.push({ type: 'splash', kind: tower.type, x: target.x, y: target.y, radius });
+      return;
+    }
+    case 'lantern':
+      tower.shots = ((tower.shots ?? 0) + 1) % 3;
+      if (!tower.shots) damage *= skill;
+      break;
+    case 'bow':
+      if (target.armor) damage *= 1 + skill / 100;
+      break;
+    case 'lotus':
+      applyDot(target, tower, skill, def.duration);
+      break;
+    case 'ice':
+      // Tránh khóa vĩnh viễn khi nhiều tháp băng cùng đánh.
+      if (target.thawUntil <= game.time) {
+        target.freezeUntil = game.time + skill * (target.type === 'boss' ? 0.35 : 1);
+        target.thawUntil = target.freezeUntil + 1.5;
+      }
+      break;
+    case 'crossbow':
+      tower.streak = tower.focus === target.id ? Math.min(4, tower.streak + 1) : 0;
+      tower.focus = target.id;
+      damage *= 1 + (tower.streak * skill) / 100;
+      break;
+    case 'cannon':
+      if (target.shredUntil <= game.time || target.shred <= skill) {
+        target.shred = skill;
+        target.shredUntil = game.time + def.duration;
+      }
+      break;
+    case 'tiger':
+      if (target.hp <= (target.maxHp * skill) / 100) {
+        damage = target.type === 'boss' ? damage * 2 : target.hp + target.armor;
+      }
+      break;
+    case 'fox':
+      if (target.markUntil <= game.time || target.mark <= skill) {
+        target.mark = skill;
+        target.markUntil = game.time + def.duration;
+      }
+      break;
+    case 'dragon':
+      damage += Math.min(damage * 2, (target.hp * skill) / 100);
+      break;
+  }
+  shot(game, tower, tower, target, damage > stats.damage);
+  hit(game, target, damage, def.pierce);
+}
+
 function fireTowers(game, dt) {
   for (const tower of game.towers) {
     tower.cooldown = Math.max(0, tower.cooldown - dt);
     if (tower.cooldown > 0) continue;
-    const def = TOWERS[tower.type];
     const stats = towerStats(tower);
-
-    if (def.pulse) {
-      const inRange = game.enemies.filter(
-        (e) => !e.dead && Math.hypot(e.x - tower.x, e.y - tower.y) <= stats.range);
-      if (inRange.length === 0) continue;
-      for (const e of inRange) {
-        e.slowUntil = game.time + def.slowFor;
-        e.slowFactor = def.slow;
-        hit(game, e, stats.damage, false);
-      }
-      game.events.push({ type: 'pulse', x: tower.x, y: tower.y, range: stats.range });
-    } else {
-      const target = acquireTarget(tower, game.enemies, tower.mode, stats.range);
-      if (!target) continue;
-      const { x, y } = target;
-      game.events.push({ type: 'shot', kind: tower.type, x1: tower.x, y1: tower.y, x2: x, y2: y });
-      if (def.splash) {
-        for (const e of game.enemies) {
-          if (Math.hypot(e.x - x, e.y - y) <= def.splash) hit(game, e, stats.damage, false);
-        }
-        game.events.push({ type: 'splash', x, y, radius: def.splash });
-      } else {
-        hit(game, target, stats.damage, !!def.pulse || !!def.pierce);
-      }
-    }
+    const target = acquireTarget(tower, game.enemies, tower.mode, stats.range);
+    if (!target) continue;
+    attack(game, tower, target, stats);
     tower.cooldown = 1 / stats.rate;
   }
 }
@@ -269,7 +375,10 @@ export function step(game, dt) {
     spawnEnemy(game, game.spawnQueue.shift().type);
   }
 
-  for (const enemy of game.enemies) advanceEnemy(game, enemy, dt);
+  for (const enemy of game.enemies) {
+    if (enemy.dots.size) tickDots(game, enemy, dt);
+    if (!enemy.dead) advanceEnemy(game, enemy, dt);
+  }
   fireTowers(game, dt);
   game.enemies = game.enemies.filter((e) => !e.dead);
 

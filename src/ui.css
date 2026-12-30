@@ -388,6 +388,28 @@ footer {
   font-size: 0.9em;
   color: #c9d1e2;
 }
+#inspect #upgrade {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+}
+#upgrade:enabled {
+  border-color: #b89654;
+  background: radial-gradient(circle at 15% 65%, #ffc23d2b, transparent 48%), var(--metal);
+}
+#upgrade-label {
+  font-weight: 600;
+}
+#upgrade strong {
+  display: block;
+  margin-top: 0.35em;
+}
+#next-portrait {
+  width: 2.35em;
+  height: 2.75em;
+  filter: drop-shadow(0 2px 2px #05091480);
+}
 .stats {
   font-size: 1.28cqw;
   gap: 0.6cqw;
@@ -607,6 +629,10 @@ dialog kbd {
     grid-template-columns: repeat(3, 1fr);
     gap: 2cqw;
   }
+  #inspect #upgrade {
+    gap: 0.2em;
+    font-size: 3.5cqw;
+  }
   #close {
     grid-column: 3;
     grid-row: 1;
@@ -711,5 +737,104 @@ dialog kbd {
 @media (prefers-reduced-motion: reduce) {
   button {
     transition: none;
+  }
+}
+
+#groups {
+  display: flex;
+  align-self: stretch;
+  gap: 0.35cqw;
+}
+#groups button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  padding: 0 0.78cqw;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  font-weight: 650;
+  color: var(--muted);
+}
+#groups button[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: linear-gradient(transparent, #ffce5820);
+  color: var(--gold);
+}
+#groups small {
+  font-size: 0.82em;
+  opacity: 0.8;
+}
+#shop {
+  grid-template-columns: repeat(var(--count, 4), minmax(0, 1fr));
+}
+.status {
+  gap: 1cqw;
+}
+.guide {
+  min-width: 0;
+}
+#hint {
+  line-height: 1.22;
+}
+#cancel,
+#preview,
+#groups {
+  flex-shrink: 0;
+}
+#preview {
+  white-space: nowrap;
+}
+@media (min-aspect-ratio: 4/5) and (max-width: 1100px) {
+  #groups small {
+    display: none;
+  }
+  #groups button {
+    padding: 0 0.55cqw;
+  }
+  .status {
+    font-size: 1.26cqw;
+  }
+}
+@media (max-aspect-ratio: 4/5) {
+  #arena {
+    height: min(100dvh, 168vw);
+  }
+  .status {
+    height: 25cqw;
+    gap: 0.8cqw;
+  }
+  #groups {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    height: 10cqw;
+  }
+  #groups button {
+    padding: 0;
+    font-size: 3.25cqw;
+  }
+  #groups small {
+    display: none;
+  }
+  .guide {
+    height: 6cqw;
+  }
+  #shop {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #shop .tower.wide {
+    grid-column: span 2;
+    justify-content: center;
+  }
+}
+@media (max-aspect-ratio: 4/5) and (min-aspect-ratio: 2/3) {
+  .status {
+    height: 21cqw;
+  }
+  #groups {
+    height: 7.5cqw;
   }
 }

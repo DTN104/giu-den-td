@@ -41,6 +41,7 @@
       <div id="game" aria-label="Bản đồ phòng thủ"></div>
       <footer>
         <section class="status">
+          <div id="groups" role="group" aria-label="Nhóm tháp"></div>
           <div class="guide">
             <svg viewBox="0 0 24 24">
               <path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4M10 9l2 3 2-3M12 12v5" />
@@ -58,8 +59,11 @@
               <div><strong id="name"></strong><small id="details"></small></div>
             </div>
             <button id="upgrade">
-              <span>Nâng cấp <kbd>U</kbd></span>
-              <strong></strong>
+              <img id="next-portrait" alt="" />
+              <div>
+                <span><b id="upgrade-label"></b> <kbd>U</kbd></span>
+                <strong></strong>
+              </div>
             </button>
             <button id="mode">
               <span>Mục tiêu <kbd>T</kbd></span>
@@ -85,7 +89,8 @@
         <p id="summary"></p>
         <div id="instructions">
           <p>Giữ đền qua <b id="waves"></b> đợt. Ma lọt vào đền sẽ làm bạn mất mạng.</p>
-          <p>Chọn tháp<kbd>1–4</kbd> rồi chạm ô sáng để xây. Chọn lại tháp để hủy<kbd>Esc</kbd>.</p>
+          <p>Chọn nhóm tháp rồi chọn một tháp<kbd>1–4</kbd> và chạm ô sáng để xây. Chọn lại tháp để hủy<kbd>Esc</kbd>.</p>
+          <p>Phí lên cấp 2 bằng 150% giá xây, lên cấp 3 bằng 250%. Bán tháp thu lại 70% tổng vốn.</p>
           <p>Chạm tháp đã xây để nâng cấp<kbd>U</kbd>, đổi mục tiêu<kbd>T</kbd> hoặc bán<kbd>X</kbd>.</p>
           <p>Nhấn nút vàng<kbd>Space</kbd> để gọi ma. Từ đợt 2, mỗi giây gọi sớm thưởng 1 vàng.</p>
           <p><kbd>F</kbd> Đổi tốc độ　<kbd>P</kbd> Tạm dừng</p>

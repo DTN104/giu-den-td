@@ -62,18 +62,19 @@ test('upgrade costs gold, caps at level 3; sell refunds 70% of spend once', () =
   game.gold = 1000;
   const tower = placeTower(game, 'lantern', 5, 2);
   const base = towerStats(tower).damage;
-  assert.equal(upgradeCost(tower), 40);
+  assert.equal(upgradeCost(tower), 75);
   assert.equal(upgradeTower(game, tower), true);
+  assert.equal(upgradeCost(tower), 125);
   assert.equal(upgradeTower(game, tower), true);
   assert.equal(upgradeTower(game, tower), false);
   assert.equal(tower.level, 3);
   assert.ok(towerStats(tower).damage > base * 2);
-  assert.equal(tower.spent, 50 + 40 + 60);
+  assert.equal(tower.spent, 50 + 75 + 125);
   const before = game.gold;
-  assert.equal(sellValue(tower), 105);
+  assert.equal(sellValue(tower), 175);
   assert.equal(sellTower(game, tower), true);
   assert.equal(sellTower(game, tower), false);
-  assert.equal(game.gold, before + 105);
+  assert.equal(game.gold, before + 175);
   assert.equal(canPlace(game, 5, 2), true);
 });
 
@@ -140,7 +141,7 @@ test('armour blunts weak hits, bow pierces, bell slows', () => {
   const y0 = e.y;
   step(game, 1);
   const moved = e.y - y0;
-  assert.ok(Math.abs(moved - ENEMIES.armored.speed * TOWERS.bell.slow) < 1, `moved ${moved}`);
+  assert.ok(Math.abs(moved - ENEMIES.armored.speed * 0.5) < 1, `moved ${moved}`);
 });
 
 test('clearing a wave pays the bonus, opens a build phase, and calling early pays seconds', () => {
