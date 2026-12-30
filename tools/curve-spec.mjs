@@ -1,7 +1,7 @@
 // Xuất dữ liệu đợt ma thành spec cho td_curve_check.py của skill tower-defense.
 // `npm run --silent curve > waves.json` rồi chạy python3 <skill>/scripts/td_curve_check.py waves.json
 import { WAVES, ENEMIES, TOWERS, START_GOLD, BOUNTY_GROWTH, clearBonus } from '../src/rules/data.js';
-import { enemyHp } from '../src/rules/sim.js';
+import { enemyHp, enemyArmor } from '../src/rules/sim.js';
 
 const ref = TOWERS.lantern;
 const refDamage = ref.damage;
@@ -23,7 +23,7 @@ const spec = {
         spacing: g.spacing,
         bounty: Math.round(def.bounty * BOUNTY_GROWTH ** index),
         // Giáp trừ thẳng, quy về tỉ lệ so với tháp tham chiếu.
-        armor: process.argv.includes("--countered") ? 0 : Math.min(0.9, def.armor / refDamage),
+        armor: process.argv.includes("--countered") ? 0 : Math.min(0.9, enemyArmor(g.type, index) / refDamage),
       };
     }),
   })),

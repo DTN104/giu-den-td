@@ -63,6 +63,20 @@ const STRATEGIES = {
       'storm', 'crossbow', 'lotus', 'fox', 'dragon', 'fan', 'cannon', 'ice', 'fire', 'tiger', 'bell',
     ]);
   },
+  // Chỉ xây Cung thần: phải thua, nếu không thì một loại tháp gánh cả ván.
+  bowOnly(game) {
+    for (;;) {
+      const cell = bestCell(game, 'bow');
+      if (!cell || !placeTower(game, 'bow', ...cell)) break;
+    }
+  },
+  // Xây đủ vai trò: dọn đám đông, làm chậm, phá giáp, săn boss.
+  counters(game) {
+    STRATEGIES.mixed(game, [
+      'lantern', 'lantern', 'lantern', 'drum', 'bell', 'drum', 'cannon', 'bow', 'fox', 'bow', 'dragon', 'bell',
+      'dragon', 'bow', 'dragon',
+    ]);
+  },
   // Không làm gì: mốc thấp nhất.
   idle() {},
 };

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, PATH, PATH_LENGTH, PATH_CELLS, canPlace, placeTower, upgradeTower, upgradeCost,
+  createGame, enemyArmor, PATH, PATH_LENGTH, PATH_CELLS, canPlace, placeTower, upgradeTower, upgradeCost,
   sellTower, sellValue, cycleTargeting, callWave, spawnEnemy, advanceEnemy, acquireTarget,
   step, towerStats, earlyBonus, cellCenter,
 } from './sim.js';
@@ -180,4 +180,13 @@ test('build countdown starts the next wave by itself; last wave cleared means wo
 test('path stays inside the map and reaches the last column', () => {
   assert.ok(PATH_CELLS.size > 30);
   assert.equal(PATH.at(-1).x, 19.5 * 48);
+});
+
+test('armour thickens with the wave, starting from the base value', () => {
+  assert.equal(enemyArmor('armored', 0), ENEMIES.armored.armor);
+  assert.equal(enemyArmor('wisp', WAVES.length - 1), 0);
+  assert.ok(enemyArmor('armored', 12) > TOWERS.lantern.damage);
+  const game = createGame();
+  game.waveIndex = 12;
+  assert.equal(spawnEnemy(game, 'armored').armor, enemyArmor('armored', 12));
 });

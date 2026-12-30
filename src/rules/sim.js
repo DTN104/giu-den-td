@@ -1,7 +1,7 @@
 // Mô phỏng tower defense thuần JS: không Phaser, chạy được dưới `node --test`.
 import {
   TILE, COLS, ROWS, WAYPOINTS, START_GOLD, START_LIVES, SELL_REFUND, BUILD_SECONDS,
-  HP_GROWTH, BOUNTY_GROWTH, LEVELS, TOWERS, ENEMIES, TARGET_MODES, WAVES, clearBonus,
+  HP_GROWTH, BOUNTY_GROWTH, ARMOR_GROWTH, LEVELS, TOWERS, ENEMIES, TARGET_MODES, WAVES, clearBonus,
 } from './data.js';
 
 export const PATH = WAYPOINTS.map(([c, r]) => ({ x: (c + 0.5) * TILE, y: (r + 0.5) * TILE }));
@@ -115,6 +115,10 @@ export function enemyHp(type, waveIndex) {
   return Math.round(ENEMIES[type].hp * HP_GROWTH ** waveIndex);
 }
 
+export function enemyArmor(type, waveIndex) {
+  return Math.round(ENEMIES[type].armor * ARMOR_GROWTH ** waveIndex);
+}
+
 export function waveSummary(waveIndex) {
   const wave = WAVES[waveIndex];
   if (!wave) return [];
@@ -149,7 +153,7 @@ export function spawnEnemy(game, type) {
   const hp = enemyHp(type, game.waveIndex);
   const enemy = {
     id: game.nextId++, type, x: PATH[0].x, y: PATH[0].y, wp: 1, progress: 0,
-    hp, maxHp: hp, speed: def.speed, armor: def.armor, radius: def.radius, leak: def.leak,
+    hp, maxHp: hp, speed: def.speed, armor: enemyArmor(type, game.waveIndex), radius: def.radius, leak: def.leak,
     bounty: Math.round(def.bounty * BOUNTY_GROWTH ** game.waveIndex),
     slowUntil: 0, slowFactor: 1, dead: false,
     freezeUntil: 0, thawUntil: 0, markUntil: 0, shredUntil: 0, dots: new Map(),

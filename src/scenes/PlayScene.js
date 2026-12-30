@@ -407,9 +407,12 @@ export default class PlayScene extends Phaser.Scene {
 
   update(_time, delta) {
     if (this.paused) return;
-    // Tua nhanh bằng cách chạy thêm bước mô phỏng.
+    // Tua nhanh bằng cách chạy thêm bước mô phỏng. Giờ xây luôn chạy theo giây thật.
     const dt = Math.min(delta, 50) / 1000;
-    for (let i = 0; i < this.speed; i++) step(this.state, dt);
+    for (let i = 0; i < this.speed; i++) {
+      step(this.state, dt);
+      if (this.state.phase !== 'wave') break;
+    }
     this.playEvents();
     this.syncSprites();
     this.drawOverlay();

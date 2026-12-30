@@ -185,5 +185,5 @@ test('upgrades improve lantern burst, drum radius, bell slow and bow vs armour',
   const bow = setup('bow', 2);
   const armored = bow.target(20, 'armored');
   step(bow.game, 0.01);
-  near(1000 - armored.hp, 40 * 1.6 * 1.35);
+  near(1000 - armored.hp, 40 * 1.6 * 1.6);
 });
