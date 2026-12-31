@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TOWERS, TOWER_ORDER, skillText } from './data.js';
-import { createGame, placeTower, spawnEnemy, step, upgradeCost, upgradeTower } from './sim.js';
+import { createGame, placeTower, spawnEnemy, step, towerStats, upgradeCost, upgradeTower } from './sim.js';
 
 function setup(type, level = 1) {
   const game = createGame();
@@ -64,14 +64,14 @@ test('storm chains beyond tower range with falloff, no repeats and a maximum jum
   assert.equal(far.hp, 1000);
 });
 
-test('fan fires independently at up to 3/4/5 distinct enemies in range', () => {
+test('fan fires independently at up to 3/4/7 distinct enemies in range', () => {
   for (const level of [1, 2, 3]) {
     const { game, target } = setup('fan', level);
-    const outside = target(150);
-    const enemies = [10, 30, 50, 70, 90, 110].map((x) => target(x));
+    const outside = target(151);
+    const enemies = [10, 30, 50, 70, 90, 110, 125, 130].map((x) => target(x));
     step(game, 0.01);
     assert.equal(outside.hp, 1000);
-    assert.equal(enemies.filter((e) => e.hp < 1000).length, level + 2);
+    assert.equal(enemies.filter((e) => e.hp < 1000).length, [3, 4, 7][level - 1]);
     assert.ok(game.events.every((e) => !e.chain));
   }
 });
@@ -173,17 +173,76 @@ test('upgrades improve lantern burst, drum radius, bell slow and bow vs armour',
   near(1000 - e.hp, 8 * 1.6 * 4);
   const drum = setup('drum', 3);
   drum.target(10);
-  const inside = drum.target(92),
-    outside = drum.target(93);
+  const inside = drum.target(106),
+    outside = drum.target(107);
   step(drum.game, 0.01);
-  near(inside.hp, 977);
+  near(inside.hp, 972);
   near(outside.hp, 1000);
   const bell = setup('bell', 3);
   const slowed = bell.target();
   step(bell.game, 0.01);
-  near(slowed.slowFactor, 0.3);
+  near(slowed.slowFactor, 0.25);
   const bow = setup('bow', 2);
   const armored = bow.target(20, 'armored');
   step(bow.game, 0.01);
   near(1000 - armored.hp, 40 * 1.6 * 1.6);
+});
+
+test('level 3 gives every tower 2.1 times level 2 base DPS, including its actual attack interval', () => {
+  for (const type of TOWER_ORDER) {
+    const { game, tower, target } = setup(type, 3);
+    const previous = towerStats({ type, level: 2 });
+    const current = towerStats(tower);
+    near(current.damage * current.rate, previous.damage * previous.rate * 2.1);
+    near(current.range, TOWERS[type].range * 1.2);
+    target();
+    step(game, 0.01);
+    near(tower.cooldown, 1 / (previous.rate * 1.2));
+  }
+});
+
+test('level 3 storm retains full damage through all five jumps', () => {
+  const { game, target } = setup('storm', 3);
+  const enemies = [20, 90, 160, 230, 300, 370].map((x) => target(x));
+  step(game, 0.01);
+  for (const e of enemies.slice(0, 5)) near(e.hp, 1000 - 11 * 2.8);
+  assert.equal(enemies[5].hp, 1000);
+});
+
+test('twin shots respect target priority and apply their effect once to each distinct target', () => {
+  const affected = {
+    ice: (e) => e.freezeUntil > 0,
+    lotus: (e) => e.dots.size === 1,
+    cannon: (e) => e.shredUntil > 0,
+    fox: (e) => e.markUntil > 0,
+  };
+  for (const [type, check] of Object.entries(affected)) {
+    for (const level of [2, 3]) {
+      const { game, tower, target } = setup(type, level);
+      tower.mode = 'closest';
+      const enemies = [200, 90, 60, 30].map((x) => target(x));
+      step(game, 0.01);
+      assert.deepEqual(enemies.map(check), [false, false, level === 3, true]);
+      assert.equal(game.events.filter((e) => e.type === 'shot').length, level - 1);
+      game.enemies = [enemies[3]];
+      game.events.length = 0;
+      tower.cooldown = 0;
+      step(game, 0.01);
+      assert.equal(game.events.length, 1);
+    }
+  }
+});
+
+test('level 3 dragon caps its bonus at triple base damage and fire burns within 80px', () => {
+  const dragon = setup('dragon', 3);
+  const boss = dragon.target(20, 'boss');
+  boss.maxHp = boss.hp = 10000;
+  step(dragon.game, 0.01);
+  near(10000 - boss.hp, 20 * 2.8 * 4);
+  const fire = setup('fire', 3);
+  fire.target(10);
+  const inside = fire.target(90), outside = fire.target(91);
+  step(fire.game, 0.01);
+  assert.equal(inside.dots.size, 1);
+  assert.equal(outside.hp, 1000);
 });

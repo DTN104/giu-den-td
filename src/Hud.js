@@ -3,6 +3,8 @@ import { waveSummary, earlyBonus, upgradeCost, sellValue, towerStats } from './r
 import { towerFrame } from './towerArt.js';
 
 const $ = (selector) => document.querySelector(selector);
+const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+const dps = (stats) => number.format(stats.damage * stats.rate);
 const set = (selector, text) => {
   const el = $(selector);
   if (el.textContent !== String(text)) el.textContent = text;
@@ -209,14 +211,17 @@ export default class Hud {
     const def = TOWERS[tower.type],
       stats = towerStats(tower);
     const cost = upgradeCost(tower);
+    const maxed = cost === null;
+    const nextStats = maxed ? null : towerStats({ ...tower, level: tower.level + 1 });
+    const damageRate = nextStats ? `${dps(stats)} → ${dps(nextStats)}` : dps(stats);
     const portrait = this.icons[towerFrame(tower.type, tower.level)];
     if ($('#portrait').src !== portrait) $('#portrait').src = portrait;
     set('#name', def.name + ' · Cấp ' + tower.level);
     set(
       '#details',
-      `Sát thương ${+stats.damage.toFixed(1)} · ${stats.rate}/giây\nTầm bắn ${Math.round(stats.range)}`,
+      `Sát thương ${number.format(stats.damage)} · ${number.format(stats.rate)}/giây\nTầm ${Math.round(stats.range)} · DPS ${damageRate}`,
     );
-    const maxed = cost === null;
+    $('#upgrade').classList.toggle('final-upgrade', tower.level === 2);
     const next = $('#next-portrait');
     next.hidden = maxed;
     $('#upgrade kbd').hidden = maxed;

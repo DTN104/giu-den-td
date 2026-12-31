@@ -31,7 +31,31 @@ function bestCell(game, type) {
   return best;
 }
 
+// Cùng đội hình và vị trí, chỉ đổi thứ tự nâng cấp để đo hiệu quả của cấp 3.
+const lineup = [
+  ['storm', 8, 4], ['crossbow', 10, 4], ['bell', 3, 2], ['drum', 2, 2],
+  ['dragon', 6, 4], ['bow', 6, 3], ['fox', 7, 4], ['bow', 7, 3],
+  ['bell', 5, 5], ['dragon', 11, 4], ['bell', 8, 5],
+];
+
+function playLineup(game, upgradeOrder) {
+  const towers = game.towers;
+  while (towers.length < lineup.length) {
+    if (!placeTower(game, ...lineup[towers.length])) return;
+  }
+  const upgrades = towers.reduce((sum, t) => sum + t.level - 1, 0);
+  for (const index of upgradeOrder.slice(upgrades)) {
+    if (!upgradeTower(game, towers[index])) break;
+  }
+}
+
 const STRATEGIES = {
+  level2Only(game) {
+    playLineup(game, [2, 8, 10, 3, 0, 5, 7, 4, 9, 6, 1]);
+  },
+  level3Focus(game) {
+    playLineup(game, [2, 3, 3, 5, 5, 8, 4, 9, 6, 1]);
+  },
   // Chỉ xây một loại tháp rẻ: phải thua, nếu không thì các loại ma khắc chế vô dụng.
   lanternOnly(game) {
     for (;;) {

@@ -398,6 +398,14 @@ footer {
   border-color: #b89654;
   background: radial-gradient(circle at 15% 65%, #ffc23d2b, transparent 48%), var(--metal);
 }
+#upgrade.final-upgrade:enabled {
+  border-color: var(--gold);
+  background: radial-gradient(ellipse at 22% 65%, #ef9a265c, transparent 62%), var(--metal);
+  box-shadow: inset 0 0 0.7em #ffd45a30;
+}
+#upgrade.final-upgrade #upgrade-label {
+  color: var(--gold);
+}
 #upgrade-label {
   font-weight: 600;
 }

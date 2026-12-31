@@ -1,7 +1,7 @@
 // Mô phỏng tower defense thuần JS: không Phaser, chạy được dưới `node --test`.
 import {
   TILE, COLS, ROWS, WAYPOINTS, START_GOLD, START_LIVES, SELL_REFUND, BUILD_SECONDS,
-  HP_GROWTH, BOUNTY_GROWTH, ARMOR_GROWTH, LEVELS, TOWERS, ENEMIES, TARGET_MODES, WAVES, clearBonus,
+  HP_GROWTH, BOUNTY_GROWTH, ARMOR_GROWTH, LEVELS, TOWERS, ENEMIES, TARGET_MODES, WAVES, clearBonus, hasTwinShot,
 } from './data.js';
 
 export const PATH = WAYPOINTS.map(([c, r]) => ({ x: (c + 0.5) * TILE, y: (r + 0.5) * TILE }));
@@ -40,6 +40,7 @@ export function createGame() {
     countdown: 0,
     time: 0,
     waveTime: 0,
+    combatTicks: 0,
     towers: [],
     enemies: [],
     spawnQueue: [],
@@ -75,7 +76,7 @@ export function placeTower(game, type, c, r) {
 export function towerStats(tower) {
   const def = TOWERS[tower.type];
   const lv = LEVELS[tower.level - 1];
-  return { damage: def.damage * lv.damage, range: def.range * lv.range, rate: def.rate };
+  return { damage: def.damage * lv.damage, range: def.range * lv.range, rate: def.rate * lv.rate };
 }
 
 export function upgradeCost(tower) {
@@ -112,7 +113,7 @@ export function cycleTargeting(tower) {
 // ---------- Đợt ma ----------
 
 export function enemyHp(type, waveIndex) {
-  return Math.round(ENEMIES[type].hp * HP_GROWTH ** waveIndex);
+  return Math.round(ENEMIES[type].hp * HP_GROWTH ** waveIndex * (WAVES[waveIndex]?.hpScale ?? 1));
 }
 
 export function enemyArmor(type, waveIndex) {
@@ -260,7 +261,7 @@ function attackGroup(game, tower, first, stats, count) {
   while (target) {
     struck.add(target);
     shot(game, tower, from, target);
-    hit(game, target, stats.damage * (chain ? 0.8 ** (struck.size - 1) : 1));
+    hit(game, target, stats.damage * (chain ? TOWERS.storm.retention[tower.level - 1] ** (struck.size - 1) : 1));
     if (struck.size === count) break;
     if (chain) from = target;
     const candidates = game.enemies.filter((e) => !struck.has(e));
@@ -271,6 +272,15 @@ function attackGroup(game, tower, first, stats, count) {
 }
 
 function attack(game, tower, target, stats) {
+  // Hai tia dùng cùng chế độ chọn mục tiêu, không dồn cả hai vào một ma.
+  if (!hasTwinShot(tower.type, tower.level)) return strike(game, tower, target, stats);
+  const remaining = game.enemies.filter((e) => e !== target);
+  const second = acquireTarget(tower, remaining, tower.mode, stats.range);
+  strike(game, tower, target, stats);
+  if (second) strike(game, tower, second, stats);
+}
+
+function strike(game, tower, target, stats) {
   const def = TOWERS[tower.type];
   const skill = def.skill[tower.level - 1];
   let damage = stats.damage;
@@ -292,7 +302,7 @@ function attack(game, tower, target, stats) {
       return attackGroup(game, tower, target, stats, skill);
     case 'drum':
     case 'fire': {
-      const radius = def.splash ?? skill;
+      const radius = def.splash?.[tower.level - 1] ?? skill;
       shot(game, tower, tower, target);
       for (const e of game.enemies) {
         if (e.dead || Math.hypot(e.x - target.x, e.y - target.y) > radius) continue;
@@ -342,7 +352,7 @@ function attack(game, tower, target, stats) {
       }
       break;
     case 'dragon':
-      damage += Math.min(damage * 2, (target.hp * skill) / 100);
+      damage += Math.min(damage * def.bonusCap[tower.level - 1], (target.hp * skill) / 100);
       break;
   }
   shot(game, tower, tower, target, damage > stats.damage);
@@ -358,6 +368,26 @@ function fireTowers(game, dt) {
     if (!target) continue;
     attack(game, tower, target, stats);
     tower.cooldown = 1 / stats.rate;
+  }
+}
+
+// Dùng cùng nhịp chiến đấu với bot để tốc độ khung hình không làm thay đổi số phát bắn.
+const TICKS_PER_SECOND = 60;
+
+export function advanceFrame(game, seconds, speed) {
+  if (game.phase !== 'wave') {
+    step(game, seconds);
+    return;
+  }
+  game.combatTicks += seconds * speed * TICKS_PER_SECOND;
+  const ticks = Math.floor(game.combatTicks + 1e-9);
+  game.combatTicks -= ticks;
+  for (let i = 0; i < ticks; i++) {
+    step(game, 1 / TICKS_PER_SECOND);
+    if (game.phase !== 'wave') {
+      game.combatTicks = 0;
+      break;
+    }
   }
 }
 

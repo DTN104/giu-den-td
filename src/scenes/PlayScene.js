@@ -6,7 +6,7 @@ import { animateIsland } from './island.js';
 import { WIDTH, HEIGHT, project, pickCell, cellOutline, rangeOutline } from './projection.js';
 import {
   createGame,
-  step,
+  advanceFrame,
   callWave,
   placeTower,
   canPlace,
@@ -197,7 +197,9 @@ export default class PlayScene extends Phaser.Scene {
 
   doUpgrade() {
     const tower = this.selectedTower();
-    if (tower && upgradeTower(this.state, tower)) this.pop(tower.x, tower.y, 0xffd56a, 1.1);
+    if (!tower || !upgradeTower(this.state, tower)) return;
+    this.pop(tower.x, tower.y, 0xffd56a, 1.1);
+    if (tower.level === 3 && !this.reducedMotion) this.ripple(tower.x, tower.y, TILE * 1.5, 0xffdc66);
   }
 
   doSell() {
@@ -407,12 +409,7 @@ export default class PlayScene extends Phaser.Scene {
 
   update(_time, delta) {
     if (this.paused) return;
-    // Tua nhanh bằng cách chạy thêm bước mô phỏng. Giờ xây luôn chạy theo giây thật.
-    const dt = Math.min(delta, 50) / 1000;
-    for (let i = 0; i < this.speed; i++) {
-      step(this.state, dt);
-      if (this.state.phase !== 'wave') break;
-    }
+    advanceFrame(this.state, Math.min(delta, 50) / 1000, this.speed);
     this.playEvents();
     this.syncSprites();
     this.drawOverlay();

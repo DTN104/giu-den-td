@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, enemyArmor, PATH, PATH_LENGTH, PATH_CELLS, canPlace, placeTower, upgradeTower, upgradeCost,
+  createGame, enemyArmor, enemyHp, advanceFrame, PATH, PATH_LENGTH, PATH_CELLS, canPlace, placeTower, upgradeTower, upgradeCost,
   sellTower, sellValue, cycleTargeting, callWave, spawnEnemy, advanceEnemy, acquireTarget,
   step, towerStats, earlyBonus, cellCenter,
 } from './sim.js';
-import { START_GOLD, START_LIVES, TOWERS, ENEMIES, WAVES, BUILD_SECONDS, clearBonus } from './data.js';
+import { START_GOLD, START_LIVES, TOWERS, ENEMIES, WAVES, HP_GROWTH, BUILD_SECONDS, clearBonus } from './data.js';
 
 const DT = 1 / 60;
 
@@ -189,4 +189,44 @@ test('armour thickens with the wave, starting from the base value', () => {
   const game = createGame();
   game.waveIndex = 12;
   assert.equal(spawnEnemy(game, 'armored').armor, enemyArmor('armored', 12));
+});
+
+test('only waves 6–12 have a midgame HP bonus and wave 10 pairs the boss with runners', () => {
+  for (let i = 0; i < WAVES.length; i++) {
+    const baseline = Math.round(ENEMIES.wisp.hp * HP_GROWTH ** i);
+    if (i >= 5 && i < 12) assert.ok(enemyHp('wisp', i) > baseline);
+    else assert.equal(enemyHp('wisp', i), baseline);
+  }
+  const game = createGame();
+  game.waveIndex = 9;
+  callWave(game);
+  assert.equal(game.spawnQueue[0].type, 'boss');
+  assert.equal(game.spawnQueue.filter(e => e.type === 'runner').length, 11);
+  step(game, DT);
+  assert.equal(game.enemies[0].hp, Math.round(ENEMIES.boss.hp * HP_GROWTH ** 9 * 1.4));
+});
+
+test('combat stays consistent across frame rates and fast-forward speeds', () => {
+  function replay(fps, speed) {
+    const game = createGame();
+    placeTower(game, 'storm', 8, 4);
+    callWave(game);
+    for (let i = 0; i < 15 * fps / speed; i++) advanceFrame(game, 1 / fps, speed);
+    assert.ok(game.kills > 0);
+    return [game.kills, game.gold, game.waveTime, game.enemies.map(e => [e.hp, e.progress])];
+  }
+  const baseline = replay(60, 1);
+  for (const fps of [30, 60, 90, 120, 144]) {
+    for (const speed of [1, 2, 3]) assert.deepEqual(replay(fps, speed), baseline);
+  }
+});
+
+test('fast-forward stops on wave clear and the next build timer uses real seconds', () => {
+  const game = createGame();
+  game.phase = 'wave';
+  advanceFrame(game, 0.05, 3);
+  assert.equal(game.phase, 'build');
+  assert.equal(game.countdown, BUILD_SECONDS);
+  for (let i = 0; i < 240; i++) advanceFrame(game, DT, 3);
+  assert.ok(Math.abs(game.countdown - (BUILD_SECONDS - 4)) < 1e-8);
 });

@@ -16,11 +16,11 @@ export const BOUNTY_GROWTH = 1.02;
 // Giáp dày dần theo đợt: tháp yếu nâng cấp không còn thay được tháp xuyên giáp, phá giáp.
 export const ARMOR_GROWTH = 1.05;
 
-// Cấp tháp: hệ số sát thương, tầm bắn, và giá nâng cấp tính theo giá gốc.
+// Cấp tháp: hệ số sát thương, tốc đánh, tầm bắn và giá nâng cấp tính theo giá gốc.
 export const LEVELS = [
-  { damage: 1, range: 1, cost: 0 },
-  { damage: 1.6, range: 1.08, cost: 1.5 },
-  { damage: 2.3, range: 1.16, cost: 2.5 },
+  { damage: 1, rate: 1, range: 1, cost: 0 },
+  { damage: 1.6, rate: 1, range: 1.08, cost: 1.5 },
+  { damage: 2.8, rate: 1.2, range: 1.2, cost: 2.5 },
 ];
 
 export const TOWER_GROUPS = [
@@ -41,7 +41,7 @@ export const TOWERS = {
     damage: 8,
     rate: 1.25,
     range: 130,
-    skill: [1, 2, 3],
+    skill: [1, 2, 4],
     describe: (n) => (n === 1 ? 'Bắn nhanh từng mục tiêu' : `Mỗi phát thứ 3 gây sát thương ×${n}`),
   },
   drum: {
@@ -52,7 +52,7 @@ export const TOWERS = {
     damage: 10,
     rate: 0.6,
     range: 110,
-    skill: [52, 66, 82],
+    skill: [52, 66, 96],
     describe: (n) => `Nổ lan trong bán kính ${n}`,
   },
   bell: {
@@ -65,7 +65,7 @@ export const TOWERS = {
     range: 105,
     pulse: true,
     slowFor: 1.5,
-    skill: [50, 60, 70],
+    skill: [50, 60, 75],
     describe: (n) => `Làm chậm cả vùng ${n}% trong 1,5 giây`,
   },
   bow: {
@@ -77,7 +77,7 @@ export const TOWERS = {
     rate: 0.4,
     range: 210,
     pierce: true,
-    skill: [0, 60, 120],
+    skill: [0, 60, 135],
     describe: (n) => (n ? `Xuyên giáp, +${n}% sát thương lên ma có giáp` : 'Tầm xa, bỏ qua mọi giáp'),
   },
 
@@ -90,8 +90,13 @@ export const TOWERS = {
     rate: 0.85,
     range: 135,
     jump: 95,
+    retention: [0.8, 0.8, 1],
     skill: [3, 4, 5],
-    describe: (n) => `Sét truyền qua tối đa ${n} mục tiêu`,
+    describe(n, i) {
+      return this.retention[i] === 1
+        ? `Sét đánh ${n} mục tiêu, giữ nguyên sát thương`
+        : `Sét truyền qua tối đa ${n} mục tiêu`;
+    },
   },
   lotus: {
     color: '#91ed4d',
@@ -102,6 +107,7 @@ export const TOWERS = {
     rate: 0.9,
     range: 140,
     duration: 3,
+    twinShot: true,
     skill: [6, 11, 19],
     describe: (n) => `Độc gây ${n} sát thương/giây trong 3 giây`,
   },
@@ -113,6 +119,7 @@ export const TOWERS = {
     damage: 13,
     rate: 0.75,
     range: 130,
+    twinShot: true,
     skill: [0.55, 0.85, 1.15],
     describe: (n) => `Đóng băng ${n.toLocaleString('vi-VN')} giây, ngắn hơn với boss`,
   },
@@ -125,9 +132,11 @@ export const TOWERS = {
     rate: 0.7,
     range: 115,
     duration: 2,
-    splash: 55,
+    splash: [55, 55, 80],
     skill: [3, 6, 10],
-    describe: (n) => `Đốt cả vùng, ${n} sát thương/giây trong 2 giây`,
+    describe(n, i) {
+      return `Đốt vùng bán kính ${this.splash[i]}, ${n} sát thương/giây trong 2 giây`;
+    },
   },
 
   fan: {
@@ -138,7 +147,7 @@ export const TOWERS = {
     damage: 7,
     rate: 1.1,
     range: 125,
-    skill: [3, 4, 5],
+    skill: [3, 4, 7],
     describe: (n) => `Phóng gió vào tối đa ${n} ma cùng lúc`,
   },
   crossbow: {
@@ -149,7 +158,7 @@ export const TOWERS = {
     damage: 5,
     rate: 2.5,
     range: 115,
-    skill: [15, 25, 35],
+    skill: [15, 25, 50],
     describe: (n) => `Bắn cùng ma +${n}% mỗi phát, tối đa 4 lần`,
   },
   cannon: {
@@ -161,8 +170,9 @@ export const TOWERS = {
     rate: 0.55,
     range: 165,
     duration: 4,
+    twinShot: true,
     skill: [2, 4, 6],
-    describe: (n) => `Giảm ${n} giáp mục tiêu trong 4 giây`,
+    describe: (n) => `Giảm ${n} giáp trong 4 giây`,
   },
 
   tiger: {
@@ -173,7 +183,7 @@ export const TOWERS = {
     damage: 18,
     rate: 1,
     range: 95,
-    skill: [12, 20, 28],
+    skill: [12, 20, 35],
     describe: (n) => `Kết liễu khi máu ≤ ${n}% (boss nhận ×2)`,
   },
   fox: {
@@ -185,8 +195,9 @@ export const TOWERS = {
     rate: 1.1,
     range: 145,
     duration: 3,
+    twinShot: true,
     skill: [20, 35, 50],
-    describe: (n) => `Ma bị đánh dấu nhận thêm ${n}% trong 3 giây`,
+    describe: (n) => `Ma nhận thêm ${n}% sát thương trong 3 giây`,
   },
   dragon: {
     color: '#49fca8',
@@ -197,14 +208,22 @@ export const TOWERS = {
     rate: 0.75,
     range: 170,
     pierce: true,
-    skill: [3, 5, 7],
-    describe: (n) => `Cộng ${n}% máu hiện tại, tối đa +200% sát thương`,
+    bonusCap: [2, 2, 3],
+    skill: [3, 5, 9],
+    describe(n, i) {
+      return `Cộng ${n}% máu hiện tại, tối đa +${this.bonusCap[i] * 100}% sát thương`;
+    },
   },
 };
 
+export function hasTwinShot(type, level) {
+  return level === 3 && TOWERS[type].twinShot === true;
+}
+
 export function skillText(type, level = 1) {
   const def = TOWERS[type];
-  return def.describe(def.skill[level - 1]);
+  const effect = def.describe(def.skill[level - 1], level - 1);
+  return hasTwinShot(type, level) ? `2 mục tiêu · ${effect}` : effect;
 }
 
 // armor: trừ thẳng vào mỗi phát bắn (tối thiểu còn 1), trừ khi tháp xuyên giáp.
@@ -227,13 +246,14 @@ export const WAVES = [
   { groups: [{ type: 'runner', count: 10, spacing: 0.6 }] },
   { groups: [{ type: 'wisp', count: 10, spacing: 0.8 }, { type: 'runner', count: 8, spacing: 0.5 }] },
   { groups: [{ type: 'swarm', count: 24, spacing: 0.3 }] },
-  { groups: [{ type: 'wisp', count: 16, spacing: 0.7 }, { type: 'swarm', count: 20, spacing: 0.3 }] },
-  { groups: [{ type: 'armored', count: 6, spacing: 1.6 }] },
-  { groups: [{ type: 'runner', count: 22, spacing: 0.4 }] },
-  { groups: [{ type: 'armored', count: 5, spacing: 1.6 }, { type: 'wisp', count: 14, spacing: 0.6 }] },
-  { groups: [{ type: 'boss', count: 1, spacing: 1 }, { type: 'swarm', count: 20, spacing: 0.3 }] },
-  { groups: [{ type: 'runner', count: 20, spacing: 0.4 }, { type: 'armored', count: 6, spacing: 1.3 }] },
-  { groups: [{ type: 'swarm', count: 40, spacing: 0.22 }] },
+  // Tăng sức ép giữa trận rồi hạ dần hệ số để nối với đợt 13. Tiền thưởng vẫn theo đợt.
+  { hpScale: 1.05, groups: [{ type: 'wisp', count: 16, spacing: 0.62 }, { type: 'swarm', count: 20, spacing: 0.27 }] },
+  { hpScale: 1.1, groups: [{ type: 'armored', count: 7, spacing: 1.35 }] },
+  { hpScale: 1.2, groups: [{ type: 'runner', count: 23, spacing: 0.36 }] },
+  { hpScale: 1.3, groups: [{ type: 'armored', count: 9, spacing: 1.15 }, { type: 'runner', count: 9, spacing: 0.38 }] },
+  { hpScale: 1.4, groups: [{ type: 'boss', count: 1, spacing: 1 }, { type: 'runner', count: 11, spacing: 0.34 }] },
+  { hpScale: 1.3, groups: [{ type: 'armored', count: 8, spacing: 1.15 }, { type: 'runner', count: 16, spacing: 0.35 }] },
+  { hpScale: 1.15, groups: [{ type: 'swarm', count: 40, spacing: 0.2 }] },
   { groups: [{ type: 'armored', count: 10, spacing: 1.2 }] },
   { groups: [{ type: 'wisp', count: 16, spacing: 0.5 }, { type: 'runner', count: 24, spacing: 0.3 }, { type: 'armored', count: 8, spacing: 1.0 }] },
   { groups: [{ type: 'boss', count: 3, spacing: 6 }, { type: 'swarm', count: 30, spacing: 0.25 }] },
